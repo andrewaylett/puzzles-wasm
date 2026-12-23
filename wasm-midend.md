@@ -29,6 +29,20 @@ hands back (a `midend *`, a `char *`, a `config_item *`, ...) is owned by
 the module — free it with the matching `free`-shaped export, never with a
 host-side allocator.
 
+## Released builds
+
+Every push to `main` that changes `puzzles-midend.wasm` publishes it as a
+[GitHub release](https://github.com/andrewaylett/puzzles-wasm/releases), with
+its SHA-256 in `SHA256SUMS`. It is built for size (`PUZZLES_WASM_MINSIZE`) by
+`.github/workflows/wasm.yml`, using the Emscripten version pinned there.
+
+Upstream does not tag versions, so releases are numbered by UTC date:
+`YYYY.MMDD.N`, where `N` counts that day's releases from 1. The month has no
+leading zero, so 5 January 2027 is `2027.105.1`. That makes every number valid
+Semantic Versioning, so that ordinary tools order them correctly, but it says
+nothing about compatibility: a change to the exports or imports below is found
+by building against the module.
+
 ## Exports
 
 ### Initialisation
