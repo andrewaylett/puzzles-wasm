@@ -1,0 +1,96 @@
+name: WASM
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # The toolchain is pinned by digest because the same source and toolchain give the same
+    # bytes, which is how the release job knows whether there is anything new to release.
+    container: emscripten/emsdk:6.0.13@sha256:fb7864e398acfda863dfcea78b8bc8adad359fa60c6a0bbeb845931de64aa68a
+    steps:
+    - name: Check out repository
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Configure
+      # Configuring insists on a TypeScript compiler, but only the web pages use it and they
+      # are not built here.
+      run: >-
+        emcmake cmake -B build
+        -DCMAKE_BUILD_TYPE=Release
+        -DPUZZLES_WASM_MINSIZE=ON
+        -DTSC=/bin/false
+
+    - name: Build
+      run: cmake --build build --target puzzles-midend --parallel "$(nproc)"
+
+    - name: Smoke test
+      run: node .github/scripts/smoke-test.mjs build/puzzles-midend.wasm 40
+
+    - name: Collect release files
+      run: |
+        mkdir dist
+        cp build/puzzles-midend.wasm LICENCE dist/
+        cd dist
+        sha256sum puzzles-midend.wasm | tee SHA256SUMS
+
+    - name: Upload release files
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      with:
+        name: puzzles-midend
+        path: dist/
+        if-no-files-found: error
+
+  release:
+    name: Release
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    # One at a time, so that two releases on the same day cannot pick the same number.
+    concurrency:
+      group: release
+    steps:
+    - name: Download release files
+      uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      with:
+        name: puzzles-midend
+        path: dist
+
+    - name: Release if the module has changed
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+      run: |
+        previous=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[].tagName')
+        if [[ -n $previous ]]; then
+          gh release download "$previous" --pattern SHA256SUMS --dir previous
+          if cmp --silent previous/SHA256SUMS dist/SHA256SUMS; then
+            echo "The module is the same as in $previous: nothing to release." \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+        fi
+
+        # YYYY.MMDD.N, where N counts the day's releases from 1. See wasm-midend.md.
+        today=$(date --utc +%Y.%-m%d)
+        last=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$today." \
+          --jq '[.[].ref | split(".") | last | tonumber] | max // 0')
+        version="$today.$((last + 1))"
+
+        gh release create "$version" dist/* \
+          --target "$GITHUB_SHA" \
+          --title "$version" \
+          --notes "The combined mid-end module, \`puzzles-midend.wasm\`, built from $GITHUB_SHA. See [wasm-midend.md](https://github.com/$GH_REPO/blob/$GITHUB_SHA/wasm-midend.md) for its interface."
+        echo "Released $version." | tee -a "$GITHUB_STEP_SUMMARY"
