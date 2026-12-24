@@ -32,7 +32,7 @@ host-side allocator.
 ## Released builds
 
 Every push to `main` that changes `puzzles-midend.wasm` publishes it as a
-[GitHub release](https://github.com/andrewaylett/puzzles-wasm/releases), with
+[GitHub release](https://github.com/aylett/puzzles-wasm/releases), with
 its SHA-256 in `SHA256SUMS`. It is built for size (`PUZZLES_WASM_MINSIZE`) by
 `.github/workflows/wasm.yml`, using the Emscripten version pinned there.
 
