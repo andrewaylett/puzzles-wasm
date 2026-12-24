@@ -17,7 +17,7 @@ jobs:
     timeout-minutes: 20
     # The toolchain is pinned by digest because the same source and toolchain give the same
     # bytes, which is how the release job knows whether there is anything new to release.
-    container: emscripten/emsdk:6.0.13@sha256:fb7864e398acfda863dfcea78b8bc8adad359fa60c6a0bbeb845931de64aa68a
+    container: emscripten/emsdk:7.0.5@sha256:b65cf3fb6a6737d45401458342164e1e5a1f20b5917bc4dc6c445bae6a0f10c1
     steps:
     - name: Check out repository
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
